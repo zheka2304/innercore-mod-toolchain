@@ -56,13 +56,13 @@ jobs:
           script: |
             const { pack, packVersion } = ${{ env.GITLAB_MANIFEST }}
             return `${pack} v${packVersion}`
-      - name: Download curl pack.zip
+      - name: Download curl patch.zip
         run: |
-          curl --silent --fail --show-error --output pack.zip -L -H "Accept:application/octet-stream" \
-            https://gitlab.com/${{ secrets.GITLAB_INNERCORE_PROJECT_PACK }}/-/raw/master/innercore64/pack.zip
-      - name: Unpack pack.zip *.dex to innercore64
+          curl --silent --fail --show-error --output patch.zip -L -H "Accept:application/octet-stream" \
+            https://gitlab.com/${{ secrets.GITLAB_INNERCORE_PROJECT_PACK }}/-/raw/master/innercore64/patch.zip
+      - name: Unpack patch.zip *.dex to innercore64
         run: |
-          unzip -o -C pack.zip 'java/*.dex' -d innercore64
+          unzip -o -C patch.zip 'java/*.dex' -d innercore64
           find innercore64 -type f -iname '*.dex' -ls
       - uses: actions/setup-java@v3
         with:
