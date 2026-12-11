@@ -62,15 +62,8 @@ jobs:
             https://gitlab.com/${{ secrets.GITLAB_INNERCORE_PROJECT_PACK }}/-/raw/master/innercore64/pack.zip
       - name: Unpack pack.zip *.dex to innercore64
         run: |
-          unzip pack.zip -d innercore64 -C java/**/*.dex 2>&1 || :
-      - name: Merge *.dex into innercore64.apk
-        working-directory: innercore64
-        run: |
-          mkdir classes
-          mv --backup=numbered -t classes java/**/*.dex
-          ls -v classes | cat -n | while read n f; do mv -n "classes/$f" "classes$n.dex"; done
-          if test -f classes1.dex; then mv classes1.dex classes.dex; fi
-          zip -0 innercore64.apk *.dex
+          unzip -o -C pack.zip 'java/*.dex' -d innercore64
+          find innercore64 -type f -iname '*.dex' -ls
       - uses: actions/setup-java@v3
         with:
           distribution: "temurin"
@@ -92,15 +85,32 @@ jobs:
             return assets[0].browser_download_url
       - name: Download curl dex2jar.zip
         run: |
-          curl --silent --fail --show-error --output dex2jar.zip -L -H "Accept:application/octet-stream"  \
+          curl --silent --fail --show-error --output dex2jar.zip -L -H "Accept:application/octet-stream" \
             ${{ steps.dex2jar-executable-url.outputs.result }}
       - name: Unpack dex2jar.zip to dex2jar
         run: |
           unzip dex2jar.zip -d dex2jar 2>&1 || :
-      - name: Run dex2jar on innercore64.apk
+      - name: Convert all *.dex to innercore-test.jar
         run: |
-          cd $(ls -d dex2jar/* | head -n 1)
-          ./d2j-dex2jar.sh --force --no-code --output ../../innercore64/innercore-test.jar ../../innercore64/innercore64.apk
+          set -euo pipefail
+          WORK_DIR="$PWD"
+          D2J_DIR="$(ls -d dex2jar/* | head -n 1)"
+          chmod +x "$D2J_DIR"/*.sh
+          mkdir -p innercore64/jars innercore64/merged
+
+          idx=0
+          while IFS= read -r -d '' dex; do
+            idx=$((idx + 1))
+            out_jar="$WORK_DIR/innercore64/jars/part_${idx}.jar"
+            echo "Converting $dex -> $out_jar"
+            (cd "$D2J_DIR" && ./d2j-dex2jar.sh --force --no-code --output "$out_jar" "$WORK_DIR/$dex")
+            echo "  classes: $(jar tf "$out_jar" | grep -c '\.class$' || true)"
+            unzip -oq "$out_jar" -d innercore64/merged
+          done < <(find innercore64/java -type f -iname '*.dex' -print0 | sort -zV)
+
+          test "$idx" -gt 0
+          jar cf innercore64/innercore-test.jar -C innercore64/merged .
+          echo "Total classes in innercore-test.jar: $(jar tf innercore64/innercore-test.jar | grep -c '\.class$' || true)"
       - name: Run mv innercore-test.jar to develop
         run: |
           mv innercore64/innercore-test.jar $BRANCH_DEVELOP/toolchain/toolchain/classpath
